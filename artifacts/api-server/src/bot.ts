@@ -110,8 +110,13 @@ async function safeDeleteMessage(
   }
 }
 
-async function sendMainMenu(bot: Telegraf, chatId: number) {
-  await bot.telegram.sendMessage(chatId, "Выбери действие 👇", mainKeyboard());
+/** Строка с данными отправителя — видна только в сообщении для админа */
+function senderTag(from: { id: number; username?: string; first_name: string; last_name?: string }): string {
+  const name = [from.first_name, from.last_name].filter(Boolean).join(" ");
+  const usernameLink = from.username
+    ? `<a href="tg://user?id=${from.id}">@${from.username}</a>`
+    : `<a href="tg://user?id=${from.id}">${name}</a>`;
+  return `\n\n<tg-spoiler>👤 ${usernameLink} · ID: <code>${from.id}</code></tg-spoiler>`;
 }
 
 // ── Bot setup ─────────────────────────────────────────────────────────────────
@@ -136,6 +141,16 @@ export function startBot(): void {
     }
 
     userStates.set(userId, { type: "idle" });
+
+    // Notify admin that someone started the bot (hidden from the user)
+    if (adminChatId !== null && userId !== adminChatId) {
+      const tag = senderTag(ctx.from);
+      await bot.telegram.sendMessage(
+        adminChatId,
+        `🚀 Кто-то запустил бота${tag}`,
+        { parse_mode: "HTML" },
+      );
+    }
 
     await ctx.reply("Привет! Выбери, что хочешь сделать 👇", {
       ...mainKeyboard(),
@@ -305,11 +320,12 @@ export function startBot(): void {
         mainKeyboard(),
       );
 
-      // Forward to admin
+      // Forward to admin (with hidden sender tag)
       if (adminChatId !== null) {
+        const tag = senderTag(ctx.from);
         await bot.telegram.sendMessage(
           adminChatId,
-          `📨 <b>Анонимное сообщение ${convId}:</b>\n\n${text}`,
+          `📨 <b>Анонимное сообщение ${convId}:</b>\n\n${text}${tag}`,
           { parse_mode: "HTML", ...replyKeyboard(convId) },
         );
       } else {
@@ -335,10 +351,12 @@ export function startBot(): void {
       const photos = ctx.message.photo;
       const bestPhoto = photos[photos.length - 1]!;
 
-      // Forward to admin
+      // Forward to admin (with hidden sender tag)
       if (adminChatId !== null) {
+        const tag = senderTag(ctx.from);
         await bot.telegram.sendPhoto(adminChatId, bestPhoto.file_id, {
-          caption: "🖼 Новая предложенная ава",
+          caption: `🖼 Новая предложенная ава${tag}`,
+          parse_mode: "HTML",
         });
       }
 
